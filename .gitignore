@@ -1,0 +1,16 @@
+# Runtime files (created while playing)
+/logs/*
+!/logs/.gitkeep
+/engine_state.json
+/log.txt
+/errors.txt
+/traceback.txt
+/chats/
+/game/saves/*
+!/game/saves/.gitkeep
+/game/cache/bytecode-39.rpyb
+/models/*.part
+
+# Python bytecode cache
+__pycache__/
+*.pyc

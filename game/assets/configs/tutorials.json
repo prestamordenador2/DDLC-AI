@@ -1,0 +1,28 @@
+{
+    "ollama": [
+        {
+            "image": "assets/imgs/gui/logo.png",
+            "desc": "DDAE has its own AI engine built in. It uses llama.cpp and runs fully on your computer. You do not need to install Ollama, Python, a browser extension, or any other app."
+        },
+        {
+            "image": "assets/imgs/gui/logo.png",
+            "desc": "A tiny Qwen2.5 0.5B starter model is included so the game works offline right away. It is fast, but it is weak at roleplay. For much better replies, download Qwen2.5 7B or Llama 3.1 8B."
+        },
+        {
+            "image": "assets/imgs/gui/logo.png",
+            "desc": "Open Settings, then click AI Models. The Installed Models list shows the bundled starter. Under Download Models, click a model to download it. Qwen2.5 7B needs about 4.4 GB of disk space and both 7B and 8B need about 6 GB of free RAM when running."
+        },
+        {
+            "image": "assets/imgs/gui/logo.png",
+            "desc": "Wait while the model downloads. You can watch the progress in the dialog. When it finishes, the game selects the new model and loads it automatically. The first load of a 7B or 8B model can take some time."
+        },
+        {
+            "image": "assets/imgs/gui/logo.png",
+            "desc": "You can also use your own GGUF model. Copy the .gguf file into the models folder inside the game directory, then open Settings > AI Models again. Your file appears in the Installed Models list. Click it to load it."
+        },
+        {
+            "image": "assets/imgs/gui/logo.png",
+            "desc": "Use Settings > Model Config to tune the AI: context window (how much chat it remembers), temperature (creativity), seed, max reply length, and CPU threads. Changes to the context window or CPU threads reload the engine. Engine messages and errors are saved in logs/llama-server.log."
+        }
+    ]
+}
