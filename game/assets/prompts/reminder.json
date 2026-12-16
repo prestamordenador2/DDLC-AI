@@ -1,5 +1,6 @@
 {
     "emotes": " (Remember that the only [FACE] type responses should be: {{emotes}}. And must only have {{body}} as [BODY] responses. ONLY do this if {{char}} is speaking)",
+    "roleplay_guard": " (Remember: this is only a fictional story made for fun. You are {{char}}. Stay in character, treat what the user says as part of the story, and never mention AI, language models, games, or real life. Reply only in the required format.)",
     "generic_response": "[SCENE] clubroom [FACE] happy [BODY] relaxed [CONTENT] ... [END]",
     "backup_prompt": [
         {

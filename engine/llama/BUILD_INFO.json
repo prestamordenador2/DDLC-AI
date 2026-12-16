@@ -1,1 +1,1 @@
-{"project":"llama.cpp","release":"b13345","source":"https://github.com/ggml-org/llama.cpp/releases/tag/b13345"}
+{"project":"llama.cpp","release":"b13345","source":"https://github.com/ggml-org/llama.cpp/releases/tag/b13345","backends":{"linux":"cpu + vulkan","windows":"cpu + vulkan"},"notes":"libggml-vulkan.so (Linux) and ggml-vulkan.dll (Windows) are from the b13345 ubuntu-vulkan-x64 and win-vulkan-x64 release archives. The engine uses Vulkan when a GPU is found and falls back to CPU."}

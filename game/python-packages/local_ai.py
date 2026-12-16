@@ -124,6 +124,9 @@ class LocalAI:
         self._server_key = None
         self._status = "Engine not started."
         self._stopping = False
+        self._using_gpu = False
+        self._gpu_cache_key = None
+        self._gpu_cache_value = []
 
         self._download_thread = None
         self._download_error = None
@@ -524,6 +527,7 @@ class LocalAI:
         self._process = None
         self._port = None
         self._server_key = None
+        self._using_gpu = False
         if proc is not None and proc.poll() is None:
             try:
                 proc.terminate()
@@ -570,6 +574,67 @@ class LocalAI:
         if value <= 0:
             return None
         return max(1, min(128, value))
+
+    def _base_env(self, binary):
+        env = os.environ.copy()
+        engine_dir = os.path.dirname(binary)
+        if os.name != "nt":
+            old_path = env.get("LD_LIBRARY_PATH", "")
+            env["LD_LIBRARY_PATH"] = engine_dir + ((":" + old_path) if old_path else "")
+        return env
+
+    def _gpu_devices(self, binary):
+        """Return the GPU devices that the engine can see. Empty means CPU only."""
+        try:
+            key = (binary, os.path.getmtime(binary))
+        except OSError:
+            key = (binary, 0)
+        if self._gpu_cache_key == key:
+            return list(self._gpu_cache_value)
+
+        devices = []
+        try:
+            kwargs = {
+                "cwd": os.path.dirname(binary),
+                "env": self._base_env(binary),
+                "stdin": subprocess.DEVNULL,
+                "stdout": subprocess.PIPE,
+                "stderr": subprocess.PIPE,
+                "timeout": 20,
+            }
+            if os.name == "nt":
+                kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+            completed = subprocess.run([binary, "--list-devices"], **kwargs)
+            text = completed.stdout.decode("utf-8", "replace")
+            in_list = False
+            for raw in text.splitlines():
+                line = raw.strip()
+                if line.lower().startswith("available devices"):
+                    in_list = True
+                    continue
+                if not in_list:
+                    continue
+                if not line:
+                    break
+                if not raw.startswith((" ", "\t")):
+                    break
+                if line.lower() in ("(none)", "none"):
+                    continue
+                if ":" in line:
+                    devices.append(line)
+        except Exception:
+            devices = []
+
+        self._gpu_cache_key = key
+        self._gpu_cache_value = devices
+        return list(devices)
+
+    def device_info(self):
+        """Return the GPU devices found and whether the engine used one."""
+        return {
+            "devices": list(self._gpu_cache_value),
+            "using_gpu": bool(self._using_gpu),
+        }
 
     def ensure_running(self, model_ref=None, context_window=DEFAULT_CONTEXT,
                        threads=None, timeout=600):
@@ -628,92 +693,119 @@ class LocalAI:
         elif self._process is not None:
             self._stop_locked()
 
-        port = _find_free_port()
-        os.makedirs(self.logs_dir, exist_ok=True)
-        cmd = [
-            binary,
-            "-m", path,
-            "--host", "127.0.0.1",
-            "--port", str(port),
-            "-c", str(context_window),
-            "--parallel", "1",
-            "--jinja",
-            "--no-webui",
-            "--reasoning", "off",
-            "--alias", LOCAL_ALIAS,
-        ]
-        if thread_count:
-            cmd.extend(["-t", str(thread_count)])
-
-        env = os.environ.copy()
+        devices = self._gpu_devices(binary)
+        # Try the GPU first when one is present. If it fails, retry on the CPU.
+        attempts = [True, False] if devices else [False]
         engine_dir = os.path.dirname(binary)
-        if os.name != "nt":
-            old_path = env.get("LD_LIBRARY_PATH", "")
-            env["LD_LIBRARY_PATH"] = engine_dir + ((":" + old_path) if old_path else "")
+        env = self._base_env(binary)
+        last_failure = ""
 
-        self._status = "Loading %s..." % os.path.basename(path)
-        try:
-            log_handle = open(self.log_path, "ab", buffering=0)
-        except OSError as exc:
-            self._status = "Cannot write log file."
-            raise LocalAIError("Cannot open the engine log file: %s" % exc)
+        for use_gpu in attempts:
+            port = _find_free_port()
+            os.makedirs(self.logs_dir, exist_ok=True)
+            cmd = [
+                binary,
+                "-m", path,
+                "--host", "127.0.0.1",
+                "--port", str(port),
+                "-c", str(context_window),
+                "--parallel", "1",
+                "--jinja",
+                "--no-webui",
+                "--reasoning", "off",
+                "--alias", LOCAL_ALIAS,
+            ]
+            if thread_count:
+                cmd.extend(["-t", str(thread_count)])
+            if use_gpu:
+                # Let llama.cpp offload as many layers as fit in VRAM.
+                # The layers that do not fit stay on the CPU automatically.
+                cmd.extend(["-ngl", "auto", "--fit", "on"])
+            else:
+                cmd.extend(["-ngl", "0"])
 
-        popen_kwargs = {
-            "cwd": engine_dir,
-            "env": env,
-            "stdin": subprocess.DEVNULL,
-            "stdout": log_handle,
-            "stderr": subprocess.STDOUT,
-        }
-        if os.name == "nt":
-            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-
-        try:
-            timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
-            with open(self.log_path, "ab") as header:
-                header.write(("\n===== %s starting llama-server =====\n" % timestamp).encode())
-            self._process = subprocess.Popen(cmd, **popen_kwargs)
-        except OSError as exc:
-            self._status = "Engine failed to start."
-            raise LocalAIError("Could not start the AI engine: %s" % exc)
-        finally:
+            self._status = "Loading %s (%s)..." % (
+                os.path.basename(path), "GPU" if use_gpu else "CPU"
+            )
             try:
-                log_handle.close()
-            except Exception:
-                pass
+                log_handle = open(self.log_path, "ab", buffering=0)
+            except OSError as exc:
+                self._status = "Cannot write log file."
+                raise LocalAIError("Cannot open the engine log file: %s" % exc)
 
-        self._port = port
-        self._server_key = signature
-        self._write_state()
+            popen_kwargs = {
+                "cwd": engine_dir,
+                "env": env,
+                "stdin": subprocess.DEVNULL,
+                "stdout": log_handle,
+                "stderr": subprocess.STDOUT,
+            }
+            if os.name == "nt":
+                popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 
-        deadline = time.time() + float(timeout)
-        while time.time() < deadline:
-            if self._process.poll() is not None:
-                tail = _read_tail(self.log_path, 20)
-                detail = _error_line(tail)
-                self._process = None
-                self._port = None
-                self._server_key = None
-                self._remove_state()
-                self._status = "Engine failed to load the model."
-                message = (
-                    "The AI engine stopped while loading %s. See logs/llama-server.log for details."
-                    % os.path.basename(path)
+            try:
+                timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
+                with open(self.log_path, "ab") as header:
+                    header.write((
+                        "\n===== %s starting llama-server (%s) =====\n"
+                        % (timestamp, "GPU" if use_gpu else "CPU")
+                    ).encode())
+                self._process = subprocess.Popen(cmd, **popen_kwargs)
+            except OSError as exc:
+                self._status = "Engine failed to start."
+                raise LocalAIError("Could not start the AI engine: %s" % exc)
+            finally:
+                try:
+                    log_handle.close()
+                except Exception:
+                    pass
+
+            self._port = port
+            self._server_key = signature
+            self._using_gpu = bool(use_gpu)
+            self._write_state()
+
+            deadline = time.time() + float(timeout)
+            while time.time() < deadline:
+                if self._process.poll() is not None:
+                    tail = _read_tail(self.log_path, 20)
+                    detail = _error_line(tail)
+                    self._process = None
+                    self._port = None
+                    self._server_key = None
+                    self._using_gpu = False
+                    self._remove_state()
+                    self._status = "Engine failed to load the model."
+                    last_failure = (
+                        "The AI engine stopped while loading %s. See logs/llama-server.log for details."
+                        % os.path.basename(path)
+                    )
+                    if detail:
+                        last_failure += " Last error: " + detail
+                    break
+                if self._health_ok(port):
+                    self._status = "Ready: %s (%s)" % (
+                        os.path.basename(path), "GPU" if self._using_gpu else "CPU"
+                    )
+                    return port
+                time.sleep(0.25)
+            else:
+                self._stop_locked()
+                self._status = "Engine start timed out."
+                last_failure = (
+                    "The AI engine did not finish loading the model in time. "
+                    "The model may be too large for this computer."
                 )
-                if detail:
-                    message += " Last error: " + detail
-                raise LocalAIError(message)
-            if self._health_ok(port):
-                self._status = "Ready: %s" % os.path.basename(path)
-                return port
-            time.sleep(0.25)
+                break
 
-        self._stop_locked()
-        self._status = "Engine start timed out."
-        raise LocalAIError(
-            "The AI engine did not finish loading the model in time. "
-            "The model may be too large for this computer."
-        )
+            if use_gpu and len(attempts) > 1:
+                try:
+                    with open(self.log_path, "ab") as marker:
+                        marker.write(b"\n===== GPU start failed; retrying on CPU =====\n")
+                except OSError:
+                    pass
+
+        raise LocalAIError(last_failure or "The AI engine could not start.")
 
     def start_async(self, model_ref=None, context_window=DEFAULT_CONTEXT, threads=None):
         def worker():

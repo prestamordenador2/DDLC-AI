@@ -17,14 +17,26 @@ only needed to download a larger model from inside the game.
 ## What is included
 
 - The full merged DDLC 1.1.1 + DDAE 1.3.1 game folder.
-- Bundled llama.cpp engine (build `b13345`, CPU):
-  - `engine/llama/linux/llama-server`
-  - `engine/llama/windows/llama-server.exe` with its DLLs
+- Bundled llama.cpp engine (build `b13345`, CPU + Vulkan GPU):
+  - `engine/llama/linux/llama-server` with `libggml-vulkan.so`
+  - `engine/llama/windows/llama-server.exe` with its DLLs and `ggml-vulkan.dll`
 - A small starter model that runs offline immediately:
   `models/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf`
 
 The game starts the engine automatically when the main menu opens, picks a free
 localhost port, and stops the engine when the game quits.
+
+### GPU and CPU
+
+At start, the engine checks for a Vulkan GPU. If it finds one, it offloads as many
+model layers as fit in GPU memory. The other layers run on the CPU. You do not
+need to set anything. If the GPU fails to start or the GPU does not fit the model,
+the engine retries on the CPU. The AI Config screen shows `GPU` or `CPU` in the
+Engine status line.
+
+Vulkan comes with normal GPU drivers on Windows. On Linux, install the Vulkan
+driver package from your distribution (for example `mesa-vulkan-drivers` for AMD
+or Intel, or the NVIDIA driver package). Without Vulkan, the engine uses the CPU.
 
 ## Models
 
@@ -58,14 +70,22 @@ Open **Settings > Model Config**:
 - **Temperature** - creativity. Default `0.6`. Range `0.0-2.0`.
 - **Max Reply Length** - maximum tokens per reply. Default `220`. Range `16-4096`.
 - **Seed** - a number for repeatable replies, or `random`. Default `random`.
-- **CPU Threads** - number of CPU threads for the engine, or `Auto`.
+- **CPU Threads** - number of CPU threads for the CPU part of the engine, or `Auto`.
   Changing it reloads the engine.
 - **Restart Engine** - reloads the current model and settings.
 - **Use Default Settings** - resets the five tuning values above.
 
-The bundled engine is CPU-only. 7B and 8B models work, but replies on CPU are
-slower than on a GPU. If replies are too slow, lower the context window to
-`2048`, lower Max Reply Length, or use the 1.5B model.
+7B and 8B models work on CPU only, but replies are much slower on CPU than on a
+GPU. If replies are too slow, lower the context window to `2048`, lower Max Reply
+Length, or use the 1.5B model.
+
+## Roleplay breaks character
+
+The game prompts tell the model that the chat is a fictional story and that it must
+stay in character. If a reply talks as an AI or refuses the story, the game retries
+that reply in character. Small models (0.5B and 1.5B) still break character often.
+Use Qwen2.5 7B or Llama 3.1 8B for good roleplay. If one of them still breaks
+character, try the other one.
 
 ## Logs and problems
 

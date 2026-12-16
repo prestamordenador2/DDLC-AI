@@ -246,6 +246,30 @@ init python:
                     return false_return, error_message
             except TypeError:
                 return False
+
+
+        def isOutOfCharacter(self, response):
+            """True when the model answers as an AI instead of the character."""
+            text = str(response or "").lower()
+            patterns = (
+                r"\bas an ai\b",
+                r"\bai language model\b",
+                r"\blanguage model\b",
+                r"\bas a language model\b",
+                r"\bas an? (?:ai|artificial intelligence|assistant)\b",
+                r"\bi(?:'m| am|\u2019m) an? (?:ai|artificial intelligence|language model|assistant)\b",
+                r"\bi(?:'m| am|\u2019m) (?:just |only )?an? (?:ai|language model)\b",
+                r"\bi(?: do not| don't| don\u2019t) have (?:feelings|emotions)\b",
+                r"\bnot a real person\b",
+                r"\bi(?:'m| am|\u2019m) not a real person\b",
+                r"\bi (?:cannot|can't|can\u2019t) (?:roleplay|role-play|continue (?:this|the) roleplay|engage in (?:this|the) roleplay)\b",
+                r"\bthis is (?:just |only )?a (?:fictional )?(?:roleplay|role-play|simulation|game)\b",
+                r"\bi(?:'m| am|\u2019m) sorry, but i (?:can't|cannot)\b",
+            )
+            for pattern in patterns:
+                if re.search(pattern, text):
+                    return True
+            return False
         
         
         
@@ -337,21 +361,39 @@ init python:
             self.checkForPurgatory()
             
             
-            self.chathistory.append({"role": "user", "content": userInput + reminder})
+            user_message = userInput + reminder
+            self.chathistory.append({"role": "user", "content": user_message})
             
             
             self.checkForContextLimit()
             examples = self.removePlaceholders()
-            contextAndUserMsg = examples + self.chathistory if spacezone != "true" else self.chathistory
             
-            response = self.modelChoices(contextAndUserMsg)
+            guard = Info().getReminder.get("roleplay_guard", "").replace("{{char}}", self.character_name)
+            response = ""
+            for attempt in range(3):
+                history = self.chathistory
+                if attempt > 0 and guard:
+                    history = self.chathistory[:-1] + [{
+                        "role": "user",
+                        "content": self.chathistory[-1]["content"] + guard,
+                    }]
+                contextAndUserMsg = examples + history if spacezone != "true" else history
+                response = self.modelChoices(contextAndUserMsg)
+                
+                check_error = self.checkForError(response)
+                if check_error:
+                    return check_error[1]
+                
+                if not self.isOutOfCharacter(response):
+                    break
+                renpy.log("AI reply was out of character; retrying in character (attempt %d)." % (attempt + 1))
             
-            
-            check_error = self.checkForError(response)
-            if check_error:
-                return check_error[1]
-            
-            response = ' '.join(response.split())   
+            response = ' '.join(response.split())
+            if self.isOutOfCharacter(response):
+                if spacezone == "true":
+                    response = "[CONTENT] ... [END]"
+                else:
+                    response = Info().getReminder["generic_response"]
             response = self.checkForBadFormat(response)
             
             

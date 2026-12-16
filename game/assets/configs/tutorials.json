@@ -22,7 +22,7 @@
         },
         {
             "image": "assets/imgs/gui/logo.png",
-            "desc": "Use Settings > Model Config to tune the AI: context window (how much chat it remembers), temperature (creativity), seed, max reply length, and CPU threads. Changes to the context window or CPU threads reload the engine. Engine messages and errors are saved in logs/llama-server.log."
+            "desc": "The engine uses your Vulkan GPU when it is available and keeps the rest on the CPU. If the GPU fails, it retries on the CPU. Use Settings > Model Config to tune the AI: context window (how much chat it remembers), temperature (creativity), seed, max reply length, and CPU threads. Changes to the context window or CPU threads reload the engine. Engine messages and errors are saved in logs/llama-server.log."
         }
     ]
 }

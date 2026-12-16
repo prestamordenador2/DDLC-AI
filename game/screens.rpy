@@ -1252,7 +1252,7 @@ screen llm_model_config_screen():
                 hbox:
                     spacing 12
                     textbutton _("Change") action Show(screen="threads_popup", message="Enter 1-128 CPU threads, or leave empty for Auto", ok_action=Function(FinishEnterThreads))
-                    textbutton _("Info") action Show(screen="basic_popup", title="CPU Threads", message="How many CPU cores the engine may use. Auto is best for most computers. Changing this reloads the engine.", ok_action=NullAction())
+                    textbutton _("Info") action Show(screen="basic_popup", title="CPU Threads", message="How many CPU cores the engine may use for the CPU part. The GPU is used automatically when a Vulkan GPU is available, and the CPU is the fallback. Auto is best for most computers. Changing this reloads the engine.", ok_action=NullAction())
 
 
 style page_label is gui_label
